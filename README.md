@@ -23,7 +23,7 @@ chala arizani eslatish.
 ## Ishga tushirish
 
 Oldin: @BotFather da **test** bot oching, **Secretary Mode** ni yoqing, operatorlar guruhini ochib botni qo'shing.
-AI kaliti <https://platform.claude.com> da olinadi. U bo'lmasa ham o'rnatish mumkin, faqat AI ishlamaydi.
+AI `gpt-6.2-sol` modeli, Experiential shlyuzi orqali. Kalit Experiential saytida, Settings, API Keys bo'limida olinadi. U bo'lmasa ham o'rnatish mumkin, faqat AI ishlamaydi.
 
 Serverda (Ubuntu 22.04 yoki Debian 12 va yangirog'i):
 
@@ -45,6 +45,7 @@ Guruhga "Taxopark akkaunti ulandi" degan xabar keladi.
 | Xatolarni ko'rish | `sudo journalctl -u wbos -n 50` |
 | Yangilash | `sudo git -C /opt/wbos pull && sudo bash /opt/wbos/deploy/install.sh` |
 | Qayta sozlash | `sudo bash /opt/wbos/deploy/install.sh --qayta` |
+| Faqat AI kalitini almashtirish | `sudo bash /opt/wbos/deploy/install.sh --kalit` |
 | To'xtatish | `sudo systemctl disable --now wbos` |
 
 Javoblar `/opt/wbos/parks/park.toml` da. O'zgartirgach: `sudo systemctl restart wbos`.

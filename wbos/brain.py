@@ -5,11 +5,14 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-import anthropic
+import openai
 from pydantic import BaseModel, ValidationError
 
 log = logging.getLogger(__name__)
-MODEL = os.environ.get("WBOS_MODEL") or "claude-haiku-5-5"
+# Experiential shlyuzi, OpenAI Chat Completions formatida
+BASE_URL = "https://api.experientiallabs.ai/v1"
+MODEL = "gpt-6.2-sol"
+KEY_ENV = "EXPLABS_API_KEY"
 
 KINDS = {
     "join": "Ulanish", "add_car": "Moshina qo'shish", "bonus": "Bonus shikoyati",
@@ -114,10 +117,24 @@ def check(decision: Decision, park, driver_text: str) -> Result:
                   form=FORMS.get(kind))
 
 
+def connect(key):
+    return openai.AsyncOpenAI(api_key=key, base_url=BASE_URL, timeout=45, max_retries=2)
+
+
+async def ask(client, system, user):
+    """Bitta so'rov. (Decision yoki None, (kirgan token, chiqqan token)) qaytaradi."""
+    response = await client.chat.completions.parse(
+        model=MODEL, max_completion_tokens=4000, response_format=Decision,
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+    used = response.usage
+    tokens = (used.prompt_tokens, used.completion_tokens) if used else (0, 0)
+    return response.choices[0].message.parsed, tokens
+
+
 class Brain:
     def __init__(self, db, client=None):
         self.db = db
-        self.client = client or anthropic.AsyncAnthropic(timeout=30, max_retries=2)
+        self.client = client or connect(os.environ[KEY_ENV])
 
     async def decide(self, park, history, state="") -> Result:
         driver_text = " ".join(m["text"] for m in history if m["role"] == "driver")
@@ -134,28 +151,24 @@ class Brain:
         who = {"driver": "Haydovchi", "ai": "Yordamchi", "operator": "Operator"}
         talk = "\n".join(f"{who[m['role']]}: {mask(m['text'])}" for m in history)
         try:
-            response = await self.client.messages.parse(
-                model=MODEL, max_tokens=4000,
-                system=[{"type": "text", "text": RULES.format(park=park.name, answers=answers),
-                         "cache_control": {"type": "ephemeral"}}],
-                messages=[{"role": "user", "content":
-                           f"<suhbat>\n{talk}\n</suhbat>\n{state}\nHaydovchining oxirgi xabariga qaror ber."}],
-                output_config={"effort": "low"}, output_format=Decision)
+            decision, used = await ask(
+                self.client, RULES.format(park=park.name, answers=answers),
+                f"<suhbat>\n{talk}\n</suhbat>\n{state}\nHaydovchining oxirgi xabariga qaror ber.")
+        except (openai.LengthFinishReasonError, openai.ContentFilterFinishReasonError):
+            return human("AI javobi chala qoldi")
         except ValidationError:
             return human("AI tushunarsiz javob qaytardi")
-        except anthropic.AuthenticationError:
-            log.error("ANTHROPIC_API_KEY noto'g'ri")
+        except openai.AuthenticationError:
+            log.error("%s noto'g'ri", KEY_ENV)
             return human("AI kaliti ishlamayapti")
-        except anthropic.RateLimitError:
+        except openai.RateLimitError:
             return human("AI band, limitga yetdi")
-        except anthropic.APIStatusError as error:
+        except openai.APIStatusError as error:
             log.error("AI xatosi: %s", error.status_code)
             return human("AI javob bermadi")
-        except anthropic.APIConnectionError:
+        except openai.APIConnectionError:
             return human("AI bilan aloqa yo'q")
-        used = response.usage
-        self.db.add_usage(park.slug, used.input_tokens + (used.cache_read_input_tokens or 0)
-                          + (used.cache_creation_input_tokens or 0), used.output_tokens)
-        if response.stop_reason != "end_turn" or response.parsed_output is None:
-            return human("AI javobi chala qoldi")
-        return check(response.parsed_output, park, f"{driver_text} {state}")
+        self.db.add_usage(park.slug, *used)
+        if decision is None:
+            return human("AI javob berishdan bosh tortdi")
+        return check(decision, park, f"{driver_text} {state}")

@@ -8,11 +8,12 @@ import sys
 from getpass import getpass
 from pathlib import Path
 
-import anthropic
+import openai
 from telegram import Bot
 from telegram.error import Conflict, InvalidToken, NetworkError, TelegramError
 
-MODEL = "claude-haiku-5-5"
+from .brain import KEY_ENV, MODEL, RULES, ask, connect
+
 DB_PATH = "/var/lib/wbos/wbos.db"
 
 
@@ -48,8 +49,8 @@ async def wait_for(bot, kind, code, offset):
 
 
 def env_text(token, key):
-    return (f"ANTHROPIC_API_KEY={key}\nBOT_TOKEN_PARK={token}\n"
-            f"WBOS_MODEL={MODEL}\nWBOS_DB={DB_PATH}\n")
+    return (f"{KEY_ENV}={key}\nBOT_TOKEN_PARK={token}\n"
+            f"WBOS_DB={DB_PATH}\n")
 
 
 def park_text(sample, name, account_id, group_id, mode):
@@ -76,52 +77,41 @@ def clean(text):
     return re.sub(r"[^\x21-\x7e]", "", text).strip("\"'")
 
 
-def key_problem(key):
-    """Kalit ko'rinishidan bilinadigan xato. Kalitning o'zini chiqarmaydi."""
-    if key.startswith("sk-ant-oat"):
-        return "Bu Claude ilovasining kaliti, API kaliti emas. platform.claude.com da API key oching."
-    if key.startswith("sk-ant-admin"):
-        return "Bu Admin kaliti. platform.claude.com da oddiy API key oching."
-    if key.count("sk-ant-") > 1:
-        return "Kalit ikki marta qo'yilgan. Bir marta qo'ying."
-    if key.startswith("sk-ant-"):
-        return "" if len(key) > 60 else f"Kalit chala, {len(key)} ta belgi keldi. To'liq nusxalang."
-    if key.startswith("sk-"):
-        return "Bu boshqa kompaniyaning kaliti (masalan OpenAI). Bizga sk-ant- bilan boshlanadigani kerak."
-    if key.startswith("AIza"):
-        return "Bu Google kaliti. Bizga sk-ant- bilan boshlanadigani kerak."
-    return f"Kalit sk-ant- bilan boshlanishi kerak. {len(key)} ta belgi keldi."
-
-
 def explain(error):
-    if isinstance(error, anthropic.AuthenticationError):
-        return "Kalit noto'g'ri yoki o'chirilgan. platform.claude.com da yangisini oching."
-    if isinstance(error, anthropic.APIConnectionError):
-        return "Server AI ga ulana olmadi. Internet yoki firewall'ni tekshiring."
+    status = getattr(error, "status_code", None)
     text = getattr(error, "message", "") or type(error).__name__
-    if "credit" in text.lower():
-        return "Kalit to'g'ri, lekin hisobda pul yo'q. platform.claude.com, Billing bo'limida to'ldiring."
-    return f"AI javobi: {text[:300]}"
+    if status == 401:
+        return "Kalit noto'g'ri yoki o'chirilgan. Experiential, Settings, API Keys bo'limidan oling."
+    if status == 402 or "credit" in text.lower() or "quota" in text.lower():
+        return f"Kalit o'tdi, lekin Experiential hisobida pul yetmayapti: {text[:200]}"
+    if isinstance(error, openai.APIConnectionError):
+        return "Server Experiential'ga ulana olmadi. Internet yoki firewall'ni tekshiring."
+    return f"Experiential javobi ({status}): {text[:300]}"
 
 
 async def ask_key():
     while True:
-        key = clean(getpass("AI kaliti (yozganingiz ko'rinmaydi, yo'q bo'lsa Enter): "))
+        key = clean(getpass("Experiential API kaliti (yozganingiz ko'rinmaydi, yo'q bo'lsa Enter): "))
         if not key:
             print("  Mayli, AI o'chiq turadi: xabarlar operatorga boradi.")
             return ""
-        problem = key_problem(key)
-        if problem:
-            print(f"  ❌ {problem}")
-            continue
+        print(f"  {len(key)} ta belgi keldi, sinov so'rovi yuborilyapti...")
         try:
-            async with anthropic.AsyncAnthropic(api_key=key, timeout=30) as client:
-                await client.messages.create(  # haqiqiy so'rov: pul borligini ham tekshiradi
-                    model=MODEL, max_tokens=16, messages=[{"role": "user", "content": "salom"}])
-            print("  ✅ Kalit ishlaydi")
-            return key
-        except anthropic.AnthropicError as error:
-            print(f"  ❌ {explain(error)}")
+            async with connect(key) as client:
+                decision, (sent, got) = await ask(
+                    client, RULES.format(park="Sinov", answers="(yo'q)"),
+                    "<suhbat>\nHaydovchi: assalomu alaykum\n</suhbat>\nQaror ber.")
+        except openai.OpenAIError as error:
+            print(f"  ❌ {explain(error)}".replace(key, "[kalit]"))
+            continue
+        except ValueError:
+            decision = None
+        if decision is None:
+            print("  ❌ Kalit o'tdi, lekin model kerakli formatda javob bermadi. Shu qatorni yuboring.")
+            continue
+        print(f"  ✅ {MODEL} javob berdi: {decision.reply}")
+        print(f"  Tokenlar: kirgan {sent}, chiqqan {got}")
+        return key
 
 
 async def ask_bot():
@@ -172,9 +162,22 @@ async def run():
     write_private(".env", env_text(token, key), 0o600)
 
 
+async def change_key():
+    """Faqat AI kalitini almashtiradi: token, guruh, akkaunt va javoblar o'zgarmaydi."""
+    env = dict(line.split("=", 1) for line in Path(".env").read_text().splitlines() if "=" in line)
+    key = await ask_key()
+    if not key:
+        sys.exit("Kalit kiritilmadi, hech narsa o'zgarmadi.")
+    target = Path("parks/park.toml")
+    text = target.read_text(encoding="utf-8")
+    write_private(target, re.sub(r'(?m)^rejim = "ochiq_emas"', 'rejim = "taklif"', text), 0o644)
+    write_private(".env", env_text(env["BOT_TOKEN_PARK"], key), 0o600)
+
+
 def main():
+    only_key = "--kalit" in sys.argv and Path(".env").exists()
     try:
-        asyncio.run(run())
+        asyncio.run(change_key() if only_key else run())
     except (KeyboardInterrupt, EOFError):
         sys.exit("\nTo'xtatildi, hech narsa saqlanmadi.")
 

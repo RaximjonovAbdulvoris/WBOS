@@ -1,9 +1,10 @@
 import asyncio
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-from wbos import setup
+from wbos import brain, setup
 from wbos.config import load_park
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,26 +44,64 @@ def test_wizard_writes_working_config(tmp_path, monkeypatch, capsys):
     assert "secret" not in capsys.readouterr().out
 
 
-def test_key_is_cleaned_and_explained():
-    good = "sk-ant-api03-" + "a" * 90
-    assert setup.clean(f"\x1b[200~ {good}\x16\r\x1b[201~") == good
-    assert setup.key_problem(good) == ""
-    for bad in (good + good, good[:20], "sk-proj-" + "b" * 90, "AIzaXXX", "salom", "sk-ant-oat01-" + "c" * 90):
-        assert setup.key_problem(bad) and bad not in setup.key_problem(bad)
+def test_key_is_cleaned():
+    assert setup.clean("\x1b[200~ kalit-1_a\x16\r\x1b[201~") == "kalit-1_a"
 
 
-def test_api_errors_are_explained(monkeypatch, capsys):
+def gateway(monkeypatch, replies, keys, seen):
     import httpx2
-    replies = [(401, "invalid x-api-key"), (400, "Your credit balance is too low"), (404, "model: x")]
 
     def handler(request):
-        code, text = replies.pop(0)
-        return httpx2.Response(code, json={"type": "error", "error": {"type": "x", "message": text}})
-    real = setup.anthropic.AsyncAnthropic
-    monkeypatch.setattr(setup.anthropic, "AsyncAnthropic", lambda **kw: real(
-        **kw, http_client=setup.anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))))
-    keys = ["sk-ant-api03-" + "a" * 90] * 3 + [""]
+        seen.append(request)
+        code, body = replies.pop(0)
+        return httpx2.Response(code, json=body)
+
+    def connect(key):
+        return setup.openai.AsyncOpenAI(
+            api_key=key, base_url=brain.BASE_URL, max_retries=0,
+            http_client=setup.openai.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)))
+    monkeypatch.setattr(setup, "connect", connect)
     monkeypatch.setattr(setup, "getpass", lambda _: keys.pop(0))
-    assert asyncio.run(setup.ask_key()) == ""
+
+
+def error(text):
+    return {"error": {"message": text, "type": "x", "code": None, "param": None}}
+
+
+def good_reply():
+    content = json.dumps(dict(kind="greeting", action="answer", answer_ids=[],
+                              reply="Va alaykum assalom!", summary="Salom"))
+    return {"id": "c", "object": "chat.completion", "created": 1, "model": "gpt-6.2-sol",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": content}}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 40, "total_tokens": 940}}
+
+
+def test_key_goes_to_gateway_and_errors_are_explained(monkeypatch, capsys):
+    seen = []
+    gateway(monkeypatch, [(401, error("bad key maxfiy")), (402, error("Not enough")),
+                          (404, error("model topilmadi")), (200, good_reply())], ["maxfiy"] * 4, seen)
+    assert asyncio.run(setup.ask_key()) == "maxfiy"
     out = capsys.readouterr().out
-    assert "noto'g'ri" in out and "pul yo'q" in out and "model: x" in out and "sk-ant-api03" not in out
+    assert "noto'g'ri" in out and "pul yetmayapti" in out and "model topilmadi" in out
+    assert "Va alaykum assalom!" in out and "kirgan 900, chiqqan 40" in out and "maxfiy" not in out
+    body = json.loads(seen[-1].content)
+    assert str(seen[-1].url) == "https://api.experientiallabs.ai/v1/chat/completions"
+    assert seen[-1].headers["authorization"] == "Bearer maxfiy" and body["model"] == "gpt-6.2-sol"
+    assert body["response_format"]["json_schema"]["strict"] is True
+
+
+def test_change_key_keeps_everything_else(tmp_path, monkeypatch):
+    (tmp_path / "parks").mkdir()
+    monkeypatch.chdir(tmp_path)
+    sample = (ROOT / "parks/namuna.toml").read_text()
+    Path("parks/park.toml").write_text(setup.park_text(sample, "Ali", 77, -5, "ochiq_emas"))
+    Path(".env").write_text("ANTHROPIC_API_KEY=\nBOT_TOKEN_PARK=1:t\nWBOS_MODEL=eski\nWBOS_DB=x\n")
+
+    async def ask_key(): return "yangi"
+    monkeypatch.setattr(setup, "ask_key", ask_key)
+    asyncio.run(setup.change_key())
+    env = dict(line.split("=", 1) for line in Path(".env").read_text().splitlines())
+    park = load_park(Path("parks/park.toml"), env)
+    assert env["EXPLABS_API_KEY"] == "yangi" and "ANTHROPIC_API_KEY" not in env
+    assert (park.token, park.account_id, park.group_id, park.mode) == ("1:t", 77, -5, "taklif")

@@ -24,10 +24,10 @@ fi
 venv/bin/pip install -q --disable-pip-version-check -r requirements.txt
 id wbos >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin wbos
 
-if [ ! -f .env ] || [ "${1:-}" = --qayta ]; then
+if [ ! -f .env ] || [ "${1:-}" = --qayta ] || [ "${1:-}" = --kalit ]; then
   echo "2/3 Sozlash"
   systemctl stop wbos 2>/dev/null || true
-  venv/bin/python -m wbos.setup
+  venv/bin/python -m wbos.setup ${1:+"$1"}
 else
   echo "2/3 Sozlama bor, o'zgartirilmadi"
 fi

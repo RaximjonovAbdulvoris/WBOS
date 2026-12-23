@@ -63,15 +63,16 @@ class FakeTelegram(BaseRequest):
 class FakeAI:
     def __init__(self, *answers):
         self.answers, self.requests = list(answers), []
-        self.messages = self
+        self.chat = self.completions = self
 
     async def parse(self, **kw):
         self.requests.append(kw)
         item = self.answers.pop(0)
         if callable(item):
             item = item()
-        return SimpleNamespace(stop_reason="end_turn", parsed_output=item, usage=SimpleNamespace(
-            input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0))
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(parsed=item))],
+            usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5))
 
 
 class World:
@@ -281,7 +282,7 @@ def test_full_application_across_account_and_bot():
             await w.private(photo="p1")
             await w.account(photo="p2")          # qiynalib, akkauntga tashladi
             await w.account(text="tushunmadim")
-            assert "HOLAT" in w.ai.requests[-1]["messages"][0]["content"]
+            assert "HOLAT" in w.ai.requests[-1]["messages"][1]["content"]
             for i in range(3, 12):
                 await w.private(photo=f"p{i}")
             await w.private(text="01 A 123 BC")

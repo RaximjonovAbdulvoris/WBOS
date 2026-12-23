@@ -9,7 +9,7 @@ from pathlib import Path
 from telegram import Update
 
 from .app import ParkApp
-from .brain import Brain
+from .brain import KEY_ENV, Brain
 from .config import ConfigError, load_parks
 from .db import DB
 
@@ -18,10 +18,10 @@ async def run():
     parks = load_parks(Path(os.environ.get("WBOS_PARKS", "parks")))
     if not parks:
         raise ConfigError("Faol park yo'q. parks/ ichida faol = true qiling")
-    if not os.environ.get("ANTHROPIC_API_KEY") and any(p.mode != "ochiq_emas" for p in parks):
-        raise ConfigError("ANTHROPIC_API_KEY .env ichida yo'q")
+    if not os.environ.get(KEY_ENV) and any(p.mode != "ochiq_emas" for p in parks):
+        raise ConfigError(f"{KEY_ENV} .env ichida yo'q")
     db = DB(os.environ.get("WBOS_DB") or "wbos.db")
-    brain = Brain(db) if os.environ.get("ANTHROPIC_API_KEY") else Brain(db, client=object())
+    brain = Brain(db) if os.environ.get(KEY_ENV) else Brain(db, client=object())
     stop = asyncio.Event()
     for name in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(name, stop.set)
