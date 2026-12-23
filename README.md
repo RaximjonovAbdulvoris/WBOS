@@ -22,25 +22,32 @@ chala arizani eslatish.
 
 ## Ishga tushirish
 
-Python 3.11 yoki yangiroq kerak.
+Oldin: @BotFather da **test** bot oching, **Secretary Mode** ni yoqing, operatorlar guruhini ochib botni qo'shing.
+AI kaliti <https://platform.claude.com> da olinadi. U bo'lmasa ham o'rnatish mumkin, faqat AI ishlamaydi.
 
-1. @BotFather da yangi **test** bot oching va unga **Secretary Mode** ni yoqing.
-2. Operatorlar guruhini ochib, botni qo'shing.
-3. O'rnatish:
-   ```
-   python3 -m venv venv && venv/bin/pip install -r requirements.txt
-   cp .env.example .env
-   cp parks/namuna.toml parks/meniki.toml
-   ```
-4. `.env` ga bot tokeni va `ANTHROPIC_API_KEY` ni yozing (<https://platform.claude.com>).
-5. `parks/meniki.toml` ni to'ldiring: `akkaunt_id`, `operator_guruh`, javoblar, `faol = true`.
-   ID ni bilish uchun botga yoki guruhda `/id` yozing. Buning uchun bot ishlab turishi kerak,
-   shuning uchun birinchi safar ikkala ID ga vaqtincha `1` yozib ishga tushiring.
-6. `set -a; . ./.env; set +a; venv/bin/python -m wbos.main`
-7. Taxopark akkauntida: Settings, Chat Automation, bot nomini kiriting, javob yozishga ruxsat bering.
-   Guruhga "Taxopark akkaunti ulandi" degan xabar kelishi kerak.
+Serverda (Ubuntu 22.04 yoki Debian 12 va yangirog'i):
 
-Doimiy ishlashi uchun `deploy/wbos.service` (systemd) bor.
+```
+sudo apt-get update && sudo apt-get install -y git
+sudo git clone https://github.com/RaximjonovAbdulvoris/WBOS.git /opt/wbos
+sudo bash /opt/wbos/deploy/install.sh
+```
+
+Yordamchi token va kalitni so'raydi, guruh va akkaunt ID sini o'zi topadi. Token va kalit faqat
+serverdagi `/opt/wbos/.env` da qoladi. Serverdagi boshqa botlarga tegmaydi.
+
+Oxirida taxopark akkauntida: Settings, Chat Automation, bot nomini kiriting, javob yozishga ruxsat bering.
+Guruhga "Taxopark akkaunti ulandi" degan xabar keladi.
+
+| Ish | Buyruq |
+|---|---|
+| Holati | `sudo systemctl status wbos` |
+| Xatolarni ko'rish | `sudo journalctl -u wbos -n 50` |
+| Yangilash | `sudo git -C /opt/wbos pull && sudo bash /opt/wbos/deploy/install.sh` |
+| Qayta sozlash | `sudo bash /opt/wbos/deploy/install.sh --qayta` |
+| To'xtatish | `sudo systemctl disable --now wbos` |
+
+Javoblar `/opt/wbos/parks/park.toml` da. O'zgartirgach: `sudo systemctl restart wbos`.
 
 `rejim = "taklif"` bilan boshlang: AI javobni avval operatorga ko'rsatadi. Yaxshi ishlasa `"avto"` qiling.
 

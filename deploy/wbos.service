@@ -10,6 +10,11 @@ ExecStart=/opt/wbos/venv/bin/python -m wbos.main
 Restart=always
 RestartSec=5
 User=wbos
+StateDirectory=wbos
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

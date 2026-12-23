@@ -1,8 +1,12 @@
 """Park sozlamalari: parks/*.toml. Tokenlar faqat muhit o'zgaruvchisida."""
 import os
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 (Ubuntu 22.04)
+    import tomli as tomllib
 
 MODES = ("taklif", "avto", "ochiq_emas")
 
