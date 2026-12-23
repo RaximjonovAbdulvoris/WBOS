@@ -1,0 +1,30 @@
+# Bitta park = bitta fayl. Yangi park qo'shish uchun nusxa oling.
+nomi = "Namuna Park"
+faol = false                       # tayyor bo'lgach true qiling
+bot_token_env = "BOT_TOKEN_NAMUNA" # token .env ichida shu nom bilan turadi
+akkaunt_id = 0                     # taxopark akkauntining Telegram ID si
+operator_guruh = 0                 # operatorlar guruhi ID si (guruhda /id yozing)
+
+# "taklif": AI javobni operatorga ko'rsatadi, operator yuboradi (sinov uchun)
+# "avto": oddiy savolga AI o'zi javob beradi
+# "ochiq_emas": AI ishlamaydi, hamma xabar operatorga boradi
+rejim = "taklif"
+oylik_limit = 2000                 # bir oyda AI ko'pi bilan necha marta ishlaydi
+pauza_soat = 12                    # operator yozsa, AI shu suhbatda necha soat jim turadi
+
+# AI faqat shu javoblarga suyanadi. Bu yerda yo'q narsani aytmaydi.
+# Quyidagilar NAMUNA, har park o'z shartini yozadi.
+[[javob]]
+id = "ish_vaqti"
+savol = "Ofis qachon ishlaydi"
+matn = "Ofis har kuni 9:00 dan 18:00 gacha ishlaydi."
+
+[[javob]]
+id = "ulanish"
+savol = "Parkka qanday ulanadi, qanday hujjat kerak"
+matn = "Ulanish uchun pasport, prava, texpasport, litsenziya, selfi va moshinaning 4 tomonidan rasmi kerak. Ariza botda to'ldiriladi."
+
+[[javob]]
+id = "pul_yechish"
+savol = "Pulni qanday yechadi"
+matn = "Pul yechish uchun summani yozing. So'rovni operator tekshirib, o'zi o'tkazadi."

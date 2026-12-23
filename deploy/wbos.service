@@ -1,0 +1,15 @@
+[Unit]
+Description=WBOS taxopark yordamchisi
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/wbos
+EnvironmentFile=/opt/wbos/.env
+ExecStart=/opt/wbos/venv/bin/python -m wbos.main
+Restart=always
+RestartSec=5
+User=wbos
+
+[Install]
+WantedBy=multi-user.target
