@@ -70,24 +70,63 @@ def write_private(path, text, mode):
         file.write(text)
 
 
+def clean(text):
+    """Terminalga qo'yganda qo'shilib qoladigan belgilarni (Ctrl+V, ESC, bo'shliq) olib tashlaydi."""
+    text = re.sub(r"\x1b\[[0-9;]*[~A-Za-z]", "", text)
+    return re.sub(r"[^\x21-\x7e]", "", text).strip("\"'")
+
+
+def key_problem(key):
+    """Kalit ko'rinishidan bilinadigan xato. Kalitning o'zini chiqarmaydi."""
+    if key.startswith("sk-ant-oat"):
+        return "Bu Claude ilovasining kaliti, API kaliti emas. platform.claude.com da API key oching."
+    if key.startswith("sk-ant-admin"):
+        return "Bu Admin kaliti. platform.claude.com da oddiy API key oching."
+    if key.count("sk-ant-") > 1:
+        return "Kalit ikki marta qo'yilgan. Bir marta qo'ying."
+    if key.startswith("sk-ant-"):
+        return "" if len(key) > 60 else f"Kalit chala, {len(key)} ta belgi keldi. To'liq nusxalang."
+    if key.startswith("sk-"):
+        return "Bu boshqa kompaniyaning kaliti (masalan OpenAI). Bizga sk-ant- bilan boshlanadigani kerak."
+    if key.startswith("AIza"):
+        return "Bu Google kaliti. Bizga sk-ant- bilan boshlanadigani kerak."
+    return f"Kalit sk-ant- bilan boshlanishi kerak. {len(key)} ta belgi keldi."
+
+
+def explain(error):
+    if isinstance(error, anthropic.AuthenticationError):
+        return "Kalit noto'g'ri yoki o'chirilgan. platform.claude.com da yangisini oching."
+    if isinstance(error, anthropic.APIConnectionError):
+        return "Server AI ga ulana olmadi. Internet yoki firewall'ni tekshiring."
+    text = getattr(error, "message", "") or type(error).__name__
+    if "credit" in text.lower():
+        return "Kalit to'g'ri, lekin hisobda pul yo'q. platform.claude.com, Billing bo'limida to'ldiring."
+    return f"AI javobi: {text[:300]}"
+
+
 async def ask_key():
     while True:
-        key = getpass("AI kaliti (yozganingiz ko'rinmaydi, yo'q bo'lsa Enter): ").strip()
+        key = clean(getpass("AI kaliti (yozganingiz ko'rinmaydi, yo'q bo'lsa Enter): "))
         if not key:
             print("  Mayli, AI o'chiq turadi: xabarlar operatorga boradi.")
             return ""
+        problem = key_problem(key)
+        if problem:
+            print(f"  ❌ {problem}")
+            continue
         try:
-            async with anthropic.AsyncAnthropic(api_key=key) as client:
-                await client.models.retrieve(MODEL)
+            async with anthropic.AsyncAnthropic(api_key=key, timeout=30) as client:
+                await client.messages.create(  # haqiqiy so'rov: pul borligini ham tekshiradi
+                    model=MODEL, max_tokens=16, messages=[{"role": "user", "content": "salom"}])
             print("  ✅ Kalit ishlaydi")
             return key
-        except (anthropic.AnthropicError, ValueError, UnicodeError) as error:
-            print(f"  ❌ Kalit o'tmadi ({type(error).__name__}). Qayta kiriting.")
+        except anthropic.AnthropicError as error:
+            print(f"  ❌ {explain(error)}")
 
 
 async def ask_bot():
     while True:
-        token = getpass("Bot tokeni (yozganingiz ko'rinmaydi): ").strip()
+        token = clean(getpass("Bot tokeni (yozganingiz ko'rinmaydi): "))
         if not re.fullmatch(r"\d+:[\w-]{30,}", token):
             print("  ❌ Token noto'g'ri ko'rinyapti. BotFather'dan to'liq nusxalang.")
             continue
