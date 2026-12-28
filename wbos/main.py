@@ -4,10 +4,12 @@ import logging
 import os
 import signal
 import sys
+from functools import partial
 from pathlib import Path
 
 from telegram import Update
 
+from . import ocr
 from .app import ParkApp
 from .brain import KEY_ENV, Brain
 from .config import ConfigError, load_parks
@@ -22,6 +24,9 @@ async def run():
         raise ConfigError(f"{KEY_ENV} .env ichida yo'q")
     db = DB(os.environ.get("WBOS_DB") or "wbos.db")
     brain = Brain(db) if os.environ.get(KEY_ENV) else Brain(db, client=object())
+    engine = await ocr.find_engine()
+    reader = partial(ocr.read_documents, engine=engine) if engine else None
+    logging.info("Hujjat o'qish: %s", engine[1] if engine else "o'chiq, tesseract o'rnatilmagan")
     stop = asyncio.Event()
     for name in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(name, stop.set)
@@ -29,7 +34,7 @@ async def run():
     try:
         for park in parks:
             try:
-                item = ParkApp(park, db, brain)
+                item = ParkApp(park, db, brain, reader=reader)
                 app = item.build()
                 await app.initialize()
                 await app.updater.start_polling(allowed_updates=[

@@ -22,6 +22,10 @@ if ! "$PY" -c 'import ensurepip' 2>/dev/null; then
 fi
 [ -x venv/bin/pip ] || "$PY" -m venv venv
 venv/bin/pip install -q --disable-pip-version-check -r requirements.txt
+if ! command -v tesseract >/dev/null; then  # hujjat o'qish uchun, bo'lmasa ham bot ishlaydi
+  { apt-get update -q && apt-get install -y -q tesseract-ocr tesseract-ocr-rus tesseract-ocr-uzb; } >/dev/null \
+    || echo "⚠️ tesseract o'rnatilmadi, hujjat o'qish o'chiq bo'ladi"
+fi
 id wbos >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin wbos
 
 if [ ! -f .env ] || [ "${1:-}" = --qayta ] || [ "${1:-}" = --kalit ]; then

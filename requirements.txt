@@ -1,3 +1,4 @@
 python-telegram-bot==22.8
 openai==3.76.1
 tomli==2.2.1; python_version < "3.11"
+Pillow>=11,<14

@@ -10,7 +10,7 @@ from telegram.error import TelegramError
 from telegram.ext import (Application, BusinessConnectionHandler, CallbackQueryHandler,
                           CommandHandler, MessageHandler, filters)
 
-from . import form
+from . import form, ocr
 from .brain import KINDS, Result
 
 log = logging.getLogger(__name__)
@@ -33,9 +33,11 @@ MEDIA_NAMES = {"photo": "[rasm]", "voice": "[ovozli xabar]", "video_note": "[vid
 
 
 class ParkApp:
-    def __init__(self, park, db, brain, wait=WAIT, album_wait=ALBUM_WAIT):
+    def __init__(self, park, db, brain, wait=WAIT, album_wait=ALBUM_WAIT,
+                 reader=None):
         self.park, self.db, self.brain = park, db, brain
         self.wait, self.album_wait = wait, album_wait
+        self.reader = reader  # hujjat o'qish: async (bot, data) -> ocr.Reading. None bo'lsa o'chiq
         self.locks = defaultdict(asyncio.Lock)
         self.timers = {}
         self.bot = None
@@ -412,7 +414,19 @@ class ParkApp:
             log.error("%s: ariza guruhga yetmadi: %s", self.park.slug, error)
             return False
         self.db.move_application(self.park.slug, app["id"], ["filling"], "sent")
+        if self.reader and ocr.fields_for(data):  # ariza kutib turmaydi, natija keyin keladi
+            self.later(("ocr", app["id"]), 0, lambda: self.read_application(app["id"], data))
         return True
+
+    async def read_application(self, app_id, data):
+        """O'qilgan raqamlar faqat guruhga yoziladi, bazaga saqlanmaydi."""
+        try:
+            reading = await self.reader(self.bot, data)
+        except Exception as error:
+            log.error("%s: hujjat o'qilmadi: %s", self.park.slug, type(error).__name__)
+            await self.to_group(f"📄 №{app_id}: hujjatlar avtomatik o'qilmadi, rasmdan qarang.")
+            return
+        await self.to_group(ocr.card(app_id, reading, ocr.fields_for(data)))
 
     async def application_button(self, query, action, app_id, who):
         slug = self.park.slug
