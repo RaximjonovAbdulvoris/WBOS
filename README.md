@@ -10,6 +10,10 @@ AI bot tugmasini yuboradi va bot arizani yig'adi. Operatorlar hammasini guruhda 
 - **"Shotimni 0 qiling" va akkaunt bloki:** darrov operatorga boradi, haydovchiga tayyor matn yoziladi.
 - **Operator yozsa,** AI shu suhbatda 12 soat jim turadi (`pauza_soat`).
 - **Bot:** ulanish (13 qadam) va moshina qo'shish (7 qadam) arizasi. Rasm akkauntga tashlansa ham qo'shiladi.
+- **Hujjat o'qish:** ariza guruhga tushgach, pasport, prava va texpasport raqamlari alohida xabarda keladi:
+  JShShIR, tug'ilgan sana va joy, prava raqami va muddati, texpasport raqami. Rasm faqat serverdagi `tesseract` da
+  o'qiladi, tashqariga chiqmaydi, raqamlar bazaga yozilmaydi. Shubhali joy bo'sh qoladi, operator rasm bilan solishtiradi.
+  Haqiqiy hujjatlarda aniqligi hali o'lchanmagan.
 - **Guruh:** Yuborish, Bajarildi, Rad etildi, Tayyor, Jarayonda, Chala rasm. `/hisobot` 7 kunlik raqamlar.
 - **Ko'p park:** har parkka bitta `parks/*.toml`, hammasi bitta jarayon va bitta bazada.
 
@@ -17,7 +21,7 @@ Telefon, karta va hujjat raqamlari AI ga yuborishdan oldin yashiriladi. Rasmlar 
 
 ## Hali yo'q
 
-Hujjatni o'qish (OCR), ovozni matnga aylantirish (hozir operatorga uzatiladi), veb-panel, WB API,
+Hujjatdan ism-familiyani o'qish, ovozni matnga aylantirish (hozir operatorga uzatiladi), veb-panel, WB API,
 chala arizani eslatish.
 
 ## Ishga tushirish
