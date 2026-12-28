@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "parts.html" import park_filter %}
+{% block main %}
+<h1>{% if queue %}{{ queue|length }} ta ish kutmoqda{% else %}Navbat bo'sh{% endif %}</h1>
+{{ park_filter(parks, only) }}
+<ul class="queue">
+{% for q in queue %}
+  <li{% if q.urgent %} class="urgent"{% endif %}>
+    <a href="{% if q.kind == "ariza" %}/arizalar/{{ q.park }}/{{ q.id }}{% else %}/suhbatlar/{{ q.park }}/{{ q.chat }}{% endif %}">
+      <b>{{ q.title }}</b>
+      <span class="who">{{ q.name or "Ismsiz" }}{% if parks|length > 1 %} · {{ names[q.park] }}{% endif %}</span>
+      <span class="text">{% if q.status == "working" %}Jarayonda: {{ q.who }}{% else %}{{ q.text }}{% endif %}</span>
+      <time>{{ q.at|ago }}</time>
+    </a>
+  </li>
+{% endfor %}
+</ul>
+<h2>Oxirgi 7 kun</h2>
+<table>
+  <thead><tr><th>Taxopark</th><th>Yozgan haydovchi</th><th>AI javobi</th><th>Operator javobi</th><th>To'liq ariza</th><th>AI limiti, shu oy</th></tr></thead>
+  <tbody>
+  {% for park, r in week %}
+  <tr><td>{{ park.name }}</td><td>{{ r.drivers }}</td><td>{{ r.roles.get("ai", 0) }}</td><td>{{ r.roles.get("operator", 0) }}</td><td>{{ r.applications }}</td><td>{{ r.calls }} / {{ park.monthly_limit }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

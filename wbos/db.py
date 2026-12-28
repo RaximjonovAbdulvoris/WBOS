@@ -48,6 +48,10 @@ class DB:
         self.c.execute("PRAGMA journal_mode=WAL")
         self.c.execute("PRAGMA busy_timeout=5000")
         self.c.executescript(SCHEMA)
+        have = {r["name"] for r in self.all("PRAGMA table_info(applications)")}
+        for name, kind in (("fields", "TEXT"), ("card_id", "INTEGER")):  # eski baza uchun
+            if name not in have:
+                self.c.execute(f"ALTER TABLE applications ADD COLUMN {name} {kind}")
 
     def one(self, sql, *args):
         return self.c.execute(sql, args).fetchone()
@@ -161,6 +165,33 @@ class DB:
         data[step] = value
         self.c.execute("UPDATE applications SET data=? WHERE id=?", (json.dumps(data), app_id))
 
+    def fields(self, app):
+        """Karta maydonlari: {kalit: {"v": qiymat, "by": "rasm" | "operator" | "farq"}}."""
+        return json.loads(app["fields"] or "{}")
+
+    def save_fields(self, park, app_id, values, by):
+        """Rasmdan o'qilgani operator yozganini bosmaydi. Yopilgan arizaga yozilmaydi."""
+        app = self.application(park, app_id)
+        if not app or app["status"] not in ("sent", "working"):
+            return False
+        fields = self.fields(app)
+        for key, value in values.items():
+            if by == "operator" or fields.get(key, {}).get("by") != "operator":
+                fields[key] = {"v": value, "by": by}
+        self.c.execute("UPDATE applications SET fields=? WHERE id=?",
+                       (json.dumps(fields, ensure_ascii=False), app_id))
+        return True
+
+    def close_application(self, park, app_id, status, who):
+        """Yopadi va hujjat raqamlarini bazadan o'chiradi: ular WB ga kiritib bo'lingan."""
+        ok = self.move_application(park, app_id, ["sent", "working"], status, who)
+        if ok:
+            self.c.execute("UPDATE applications SET fields=NULL WHERE id=?", (app_id,))
+        return ok
+
+    def set_application_card(self, app_id, card_id):
+        self.c.execute("UPDATE applications SET card_id=? WHERE id=?", (card_id, app_id))
+
     def application(self, park, app_id):
         return self.one("SELECT * FROM applications WHERE park=? AND id=?", park, app_id)
 
@@ -170,6 +201,30 @@ class DB:
             f"UPDATE applications SET status=?, closed_by=COALESCE(?,closed_by), "
             f"sent=COALESCE(sent,?) WHERE park=? AND id=? AND status IN ({marks})",
             (new, who, int(time.time()), park, app_id, *old)).rowcount == 1
+
+    # panel: faqat berilgan parklar
+    def _in(self, parks):
+        return ",".join("?" * len(parks)), list(parks)
+
+    def list_applications(self, parks, statuses, limit=100):
+        a, av = self._in(parks)
+        b, bv = self._in(statuses)
+        return self.all(f"SELECT x.*, c.name FROM applications x LEFT JOIN chats c "
+                        f"ON c.park=x.park AND c.chat_id=x.chat_id WHERE x.park IN ({a}) "
+                        f"AND x.status IN ({b}) ORDER BY x.id DESC LIMIT ?", *av, *bv, limit)
+
+    def list_requests(self, parks, is_open, limit=100):
+        a, av = self._in(parks)
+        sign = "=" if is_open else "<>"
+        return self.all(f"SELECT x.*, c.name FROM requests x LEFT JOIN chats c "
+                        f"ON c.park=x.park AND c.chat_id=x.chat_id WHERE x.park IN ({a}) "
+                        f"AND x.status {sign} 'open' ORDER BY x.id DESC LIMIT ?", *av, limit)
+
+    def list_chats(self, parks, limit=100):
+        a, av = self._in(parks)
+        return self.all(f"SELECT c.*, m.text, m.role, m.at FROM chats c JOIN messages m ON m.id="
+                        f"(SELECT MAX(id) FROM messages WHERE park=c.park AND chat_id=c.chat_id) "
+                        f"WHERE c.park IN ({a}) ORDER BY m.id DESC LIMIT ?", *av, limit)
 
     # hisob
     def calls(self, park):

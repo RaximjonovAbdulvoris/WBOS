@@ -15,6 +15,22 @@ STEPS = {
 }
 TITLES = {"ariza": "Ulanish arizasi", "moshina": "Moshina qo'shish"}
 TEXT_STEPS = {"phone", "plate"}
+PHOTO_STEPS = {key for steps in STEPS.values() for key, _ in steps} - TEXT_STEPS
+
+# Operator kartasi: (kalit, nomi, qaysi rasmdan ko'riladi). WB formasi tartibi ma'lum bo'lgach
+# faqat shu ro'yxat o'zgaradi.
+_CAR_CARD = [("plate", "Davlat raqami", "car_1"), ("vehicle_registration", "Texpasport raqami", "tech_back"),
+             ("car_model", "Moshina rusumi", "tech_front"), ("car_year", "Chiqarilgan yili", "tech_front"),
+             ("car_color", "Rangi", "car_1")]
+CARD = {
+    "ariza": [("surname", "Familiya", "license_front"), ("given_name", "Ism", "license_front"),
+              ("phone", "Telefon", None), ("pinfl", "JShShIR", "passport_front"),
+              ("birth_date", "Tug'ilgan sana", "license_front"),
+              ("birth_place", "Tug'ilgan joy", "license_front"),
+              ("license_number", "Prava raqami", "license_front"),
+              ("license_expiry", "Prava muddati", "license_front"), *_CAR_CARD],
+    "moshina": _CAR_CARD,
+}
 
 
 def next_step(app):

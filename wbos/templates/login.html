@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Kirish{% endblock %}
+{% block main %}
+<section class="login">
+  <h1>WBOS paneli</h1>
+  {% if action %}
+  <p>Havola bir marta ishlaydi. Kirgach, 12 soat davomida qayta kirish kerak emas.</p>
+  <form method="post" action="{{ action }}"><button class="main">Kirish</button></form>
+  {% else %}
+  <p>Kirish uchun taxopark botiga shaxsiy xabarda <b>/panel</b> deb yozing. Bot sizga yangi havola yuboradi.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "parts.html" import park_filter %}
+{% block title %}AI javoblari{% endblock %}
+{% block main %}
+<h1>AI nimalarni biladi</h1>
+<p class="hint">AI faqat shu matnlarga suyanib javob beradi. Bu yerda yo'q savol operatorga o'tadi.</p>
+{{ park_filter(parks, only) }}
+{% for p in items %}
+<h2>{{ p.name }}</h2>
+<dl>
+{% for a in p.answers %}<div><dt>{{ a.question }}</dt><dd>{{ a.text }}</dd></div>
+{% else %}<div><dd>Hali javob kiritilmagan, hamma savol operatorga boradi.</dd></div>{% endfor %}
+</dl>
+{% endfor %}
+{% endblock %}

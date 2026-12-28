@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Ariza №{{ app.id }}{% endblock %}
+{% block main %}
+<div class="head">
+  <div>
+    <h1>{{ name }}</h1>
+    <p>№{{ app.id }} · {{ TITLES[app.kind] }} · {{ park.name }} · {{ (app.sent or app.created)|clock }}
+      <i class="state {{ app.status }}">{{ STATUS[app.status] }}</i>{% if app.closed_by %} {{ app.closed_by }}{% endif %}</p>
+  </div>
+  <div class="row">
+    {% if app.status == "sent" %}<form method="post" action="/arizalar/{{ park.slug }}/{{ app.id }}/work"><button>Ishga olish</button></form>{% endif %}
+    <a class="button" href="/suhbatlar/{{ park.slug }}/{{ app.chat_id }}">Suhbatni ochish</a>
+  </div>
+</div>
+<div class="desk">
+  <section class="viewer" aria-label="Hujjat rasmlari">
+    {% if photos %}
+    <a id="big" href="/rasm/{{ park.slug }}/{{ app.id }}/{{ photos[0][0] }}" target="_blank" rel="noopener"><img src="/rasm/{{ park.slug }}/{{ app.id }}/{{ photos[0][0] }}" alt="{{ photos[0][1] }}"></a>
+    <p id="big-name">{{ photos[0][1] }}</p>
+    <div class="thumbs">
+    {% for key, label in photos %}
+      <button type="button" data-photo="{{ key }}" data-src="/rasm/{{ park.slug }}/{{ app.id }}/{{ key }}" data-label="{{ label }}"{% if loop.first %} aria-pressed="true"{% endif %}>{{ label }}</button>
+    {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  <section class="card">
+    {% if is_open %}
+    <h2>WB kabinetiga kiritiladigan karta</h2>
+    <p class="hint">Maydonni bossangiz, uning hujjati ochiladi. Rasm bilan solishtiring, keyin nusxalang.</p>
+    <form method="post" id="card" action="/arizalar/{{ park.slug }}/{{ app.id }}">
+    {% for f in fields %}
+      <div class="field {{ f.by or "bosh" }}">
+        <label for="f-{{ f.key }}">{{ f.label }}</label>
+        <input id="f-{{ f.key }}" name="{{ f.key }}" value="{{ f.v }}" autocomplete="off" maxlength="200"{% if f.source %} data-source="{{ f.source }}"{% endif %}>
+        <button type="button" class="copy" data-copy="f-{{ f.key }}">Nusxa</button>
+        <small>{% if f.by == "rasm" %}Rasmdan o'qildi, tekshiring{% elif f.by == "farq" %}Ikki hujjatda har xil o'qildi, rasmdan yozing{% elif f.by == "haydovchi" %}Haydovchi yozgan{% elif f.by == "operator" and f.v %}Operator tekshirgan{% else %}Rasmdan ko'rib yozing{% endif %}</small>
+      </div>
+    {% endfor %}
+      <div class="row"><button class="main">Tekshirdim, saqlash</button><button type="button" id="copy-all">Hammasini nusxalash</button></div>
+    </form>
+    <div class="row finish">
+      <form method="post" action="/arizalar/{{ park.slug }}/{{ app.id }}/ready"><button class="ok">WB'ga kiritdim, tayyor</button></form>
+      <form method="post" action="/arizalar/{{ park.slug }}/{{ app.id }}/bad"><button class="no">Rasm chala, qaytarish</button></form>
+    </div>
+    <p class="hint">"Tayyor" yoki "qaytarish" bosilsa, haydovchiga xabar boradi va hujjat raqamlari bazadan o'chadi.</p>
+    {% else %}
+    <h2>Ariza yopilgan</h2>
+    <p class="hint">Hujjat raqamlari bazadan o'chirilgan.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

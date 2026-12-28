@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Navbat{% endblock %} · WBOS</title>
+<link rel="stylesheet" href="/static/panel.css">
+<script src="/static/panel.js" defer></script>
+</head>
+<body>
+{% if session %}
+<header>
+  <a class="logo" href="/">WBOS</a>
+  <nav aria-label="Bo'limlar">
+  {% for url, name in [("/", "Navbat"), ("/arizalar", "Arizalar"), ("/sorovlar", "So'rovlar"), ("/suhbatlar", "Suhbatlar"), ("/javoblar", "AI javoblari")] %}
+    <a href="{{ url }}{% if only %}?park={{ only }}{% endif %}"{% if path == url or (url != "/" and path.startswith(url)) %} aria-current="page"{% endif %}>{{ name }}</a>
+  {% endfor %}
+  </nav>
+  <form method="post" action="/chiqish"><span>{{ session.who }}</span><button class="plain">Chiqish</button></form>
+</header>
+{% endif %}
+<main>
+{% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

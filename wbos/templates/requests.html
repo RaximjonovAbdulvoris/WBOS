@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "parts.html" import park_filter, state_filter %}
+{% block title %}So'rovlar{% endblock %}
+{% block main %}
+<h1>So'rovlar</h1>
+{{ state_filter(closed, only) }}
+{{ park_filter(parks, only, "holat=yopilgan" if closed else "") }}
+<ul class="queue">
+{% for r in rows %}
+  <li class="ask{% if r.kind in URGENT and not closed %} urgent{% endif %}">
+    <a href="/suhbatlar/{{ r.park }}/{{ r.chat_id }}">
+      <b>{{ KINDS[r.kind] }}</b>
+      <span class="who">{{ r.name or "Ismsiz" }}{% if parks|length > 1 %} · {{ names[r.park] }}{% endif %}</span>
+      <span class="text">{{ r.summary }}{% if closed %} <i class="state {{ r.status }}">{{ STATUS[r.status] }}</i> {{ r.closed_by or "" }}{% endif %}</span>
+      <time>{{ r.created|clock }}</time>
+    </a>
+    {% if not closed %}
+    <div class="row">
+      <form method="post" action="/sorovlar/{{ r.park }}/{{ r.id }}/done"><button class="ok">Bajarildi</button></form>
+      <form method="post" action="/sorovlar/{{ r.park }}/{{ r.id }}/no"><button class="no">Rad etildi</button></form>
+    </div>
+    {% endif %}
+  </li>
+{% else %}
+  <li class="empty">{% if closed %}Yopilgan so'rov hali yo'q.{% else %}Ochiq so'rov yo'q.{% endif %}</li>
+{% endfor %}
+</ul>
+{% endblock %}
