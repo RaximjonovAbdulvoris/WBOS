@@ -1,0 +1,14 @@
+{% macro park_filter(parks, only, extra="") %}
+{% if parks|length > 1 %}
+<div class="tabs" aria-label="Taxopark">
+  <a href="?{{ extra }}"{% if not only %} aria-current="true"{% endif %}>Hamma parklar</a>
+  {% for p in parks %}<a href="?park={{ p.slug }}{% if extra %}&amp;{{ extra }}{% endif %}"{% if only == p.slug %} aria-current="true"{% endif %}>{{ p.name }}</a>{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+{% macro state_filter(closed, only) %}
+<div class="tabs">
+  <a href="?{% if only %}park={{ only }}{% endif %}"{% if not closed %} aria-current="true"{% endif %}>Ochiq</a>
+  <a href="?holat=yopilgan{% if only %}&amp;park={{ only }}{% endif %}"{% if closed %} aria-current="true"{% endif %}>Yopilgan</a>
+</div>
+{% endmacro %}

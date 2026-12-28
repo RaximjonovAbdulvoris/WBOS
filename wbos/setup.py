@@ -48,9 +48,12 @@ async def wait_for(bot, kind, code, offset):
                 return found[1], offset
 
 
-def env_text(token, key):
-    return (f"{KEY_ENV}={key}\nBOT_TOKEN_PARK={token}\n"
-            f"WBOS_DB={DB_PATH}\n")
+def env_text(token, key, old=Path(".env")):
+    """Yangi .env matni. Qo'lda yozilgan panel sozlamasi saqlanadi."""
+    lines = {KEY_ENV: key, "BOT_TOKEN_PARK": token, "WBOS_DB": DB_PATH}
+    extra = [line for line in (old.read_text().splitlines() if old.exists() else ())
+             if line.startswith("WBOS_PANEL_")]
+    return "\n".join([f"{k}={v}" for k, v in lines.items()] + extra) + "\n"
 
 
 def park_text(sample, name, account_id, group_id, mode):

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "parts.html" import park_filter, state_filter %}
+{% block title %}Arizalar{% endblock %}
+{% block main %}
+<h1>Arizalar</h1>
+{{ state_filter(closed, only) }}
+{{ park_filter(parks, only, "holat=yopilgan" if closed else "") }}
+<ul class="queue">
+{% for a in rows %}
+  <li><a href="/arizalar/{{ a.park }}/{{ a.id }}">
+    <b>№{{ a.id }} · {{ TITLES[a.kind] }}</b>
+    <span class="who">{{ a.name or "Ismsiz" }}{% if parks|length > 1 %} · {{ names[a.park] }}{% endif %}</span>
+    <span class="text"><i class="state {{ a.status }}">{{ STATUS[a.status] }}</i>{% if a.closed_by %} {{ a.closed_by }}{% endif %}</span>
+    <time>{{ (a.sent or a.created)|clock }}</time>
+  </a></li>
+{% else %}
+  <li class="empty">{% if closed %}Yopilgan ariza hali yo'q.{% else %}Ochiq ariza yo'q. Haydovchi botda hujjatlarini to'liq yuborsa, shu yerda chiqadi.{% endif %}</li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -41,6 +41,7 @@ class ParkApp:
         self.locks = defaultdict(asyncio.Lock)
         self.timers = {}
         self.bot = None
+        self.panel = None  # veb-panel, yoqilgan bo'lsa
         self.connected = {}  # connection_id -> shu park akkauntimi
 
     def build(self):
@@ -51,6 +52,7 @@ class ParkApp:
         app.add_handler(CommandHandler("start", self.on_start, private))
         app.add_handler(CommandHandler("id", self.on_id, filters.UpdateType.MESSAGE))
         group = filters.Chat(self.park.group_id) & filters.UpdateType.MESSAGE
+        app.add_handler(CommandHandler("panel", self.on_panel, filters.UpdateType.MESSAGE))
         app.add_handler(CommandHandler("hisobot", self.on_report, group))
         app.add_handler(MessageHandler(private & ~filters.COMMAND, self.on_bot_message))
         app.add_handler(CallbackQueryHandler(self.on_button))
@@ -279,9 +281,16 @@ class ParkApp:
         if action == "ai":
             self.db.pause(slug, row["chat_id"], 0)
             return "AI bu suhbatda yana ishlaydi"
+        note, line = await self.settle_request(row, action, who)
+        if line:
+            await self.finish(query, line)
+        return note
+
+    async def settle_request(self, row, action, who):
+        """So'rovni yopadi: (operatorga izoh, karta qatori yoki None)."""
         status = {"done": "done", "no": "rejected"}[action]
-        if not self.db.close_request(slug, rid, status, who):
-            return "Bu so'rov allaqachon yopilgan"
+        if not self.db.close_request(self.park.slug, row["id"], status, who):
+            return "Bu so'rov allaqachon yopilgan", None
         text = {"done": f"{KINDS[row['kind']]} bo'yicha so'rovingiz bajarildi.",
                 "no": f"{KINDS[row['kind']]} bo'yicha so'rovingiz bajarilmadi. Sababini operator yozadi."}
         if row["kind"] in ("bonus", "withdraw", "add_car"):
@@ -290,8 +299,7 @@ class ParkApp:
             told = None
         suffix = {True: " Haydovchiga aytildi.", False: " ⚠️ Haydovchiga yetmadi, o'zingiz yozing.",
                   None: ""}[told]
-        await self.finish(query, f"{'✅ Bajarildi' if action == 'done' else '❌ Rad etildi'}: {who}.{suffix}")
-        return "Yopildi"
+        return "Yopildi", f"{'✅ Bajarildi' if action == 'done' else '❌ Rad etildi'}: {who}.{suffix}"
 
     async def suggestion_button(self, query, action, sid, who):
         slug = self.park.slug
@@ -320,6 +328,8 @@ class ParkApp:
 
     # ---------- bot: ariza ----------
     async def on_start(self, update: Update, context):
+        if self.panel and context.args == ["panel"]:
+            return await self.on_panel(update, context)
         kind = context.args[0] if context.args and context.args[0] in form.STEPS else "ariza"
         user = update.effective_user
         if not self.db.chat(self.park.slug, user.id):
@@ -408,8 +418,9 @@ class ParkApp:
             if "phone" in data:
                 lines.append(f"📞 +{data['phone']}")
             lines.append(f"🚘 {data['plate']}")
-            await self.bot.send_message(self.park.group_id, "\n".join(lines),
-                                        reply_markup=self.application_buttons(app["id"]))
+            card = await self.bot.send_message(self.park.group_id, "\n".join(lines),
+                                               reply_markup=self.application_buttons(app["id"]))
+            self.db.set_application_card(app["id"], card.message_id)
         except TelegramError as error:
             log.error("%s: ariza guruhga yetmadi: %s", self.park.slug, error)
             return False
@@ -419,13 +430,17 @@ class ParkApp:
         return True
 
     async def read_application(self, app_id, data):
-        """O'qilgan raqamlar faqat guruhga yoziladi, bazaga saqlanmaydi."""
+        """O'qilgan raqamlar guruhga va ariza yopilguncha kartaga yoziladi."""
         try:
             reading = await self.reader(self.bot, data)
         except Exception as error:
             log.error("%s: hujjat o'qilmadi: %s", self.park.slug, type(error).__name__)
             await self.to_group(f"📄 №{app_id}: hujjatlar avtomatik o'qilmadi, rasmdan qarang.")
             return
+        found = {key: items for key, items in reading.values.items() if items}
+        for by, values in (("rasm", {k: next(iter(v)) for k, v in found.items() if len(v) == 1}),
+                           ("farq", {k: "" for k, v in found.items() if len(v) > 1})):
+            self.db.save_fields(self.park.slug, app_id, values, by)
         await self.to_group(ocr.card(app_id, reading, ocr.fields_for(data)))
 
     async def application_button(self, query, action, app_id, who):
@@ -433,18 +448,27 @@ class ParkApp:
         app = self.db.application(slug, app_id)
         if not app:
             return "Topilmadi"
-        if action == "work":
-            if not self.db.move_application(slug, app_id, ["sent"], "working", who):
-                return "Allaqachon olingan yoki yopilgan"
+        note, line = await self.settle_application(app, action, who)
+        if action == "work" and line:
             try:
-                await query.edit_message_text(f"{query.message.text}\n\n🟡 Jarayonda: {who}",
+                await query.edit_message_text(f"{query.message.text}\n\n{line}",
                                               reply_markup=self.application_buttons(app_id))
             except TelegramError as error:
                 log.info("karta o'zgarmadi: %s", error)
-            return "Sizga biriktirildi"
+        elif line:
+            await self.finish(query, line)
+        return note
+
+    async def settle_application(self, app, action, who):
+        """Arizani oladi yoki yopadi: (operatorga izoh, karta qatori yoki None)."""
+        slug = self.park.slug
+        if action == "work":
+            if not self.db.move_application(slug, app["id"], ["sent"], "working", who):
+                return "Allaqachon olingan yoki yopilgan", None
+            return "Sizga biriktirildi", f"🟡 Jarayonda: {who}"
         status = {"ready": "ready", "bad": "bad_photos"}[action]
-        if not self.db.move_application(slug, app_id, ["sent", "working"], status, who):
-            return "Bu ariza allaqachon yopilgan"
+        if not self.db.close_application(slug, app["id"], status, who):
+            return "Bu ariza allaqachon yopilgan", None
         text = ("Arizangiz tayyor. Savolingiz bo'lsa, taxopark akkauntiga yozing."
                 if action == "ready" else
                 "Rasmlar chala yoki xira chiqibdi. /start bosib, arizani qaytadan to'ldiring.")
@@ -453,8 +477,59 @@ class ParkApp:
             told = " Haydovchiga aytildi."
         except TelegramError:
             told = " ⚠️ Haydovchiga yetmadi, o'zingiz yozing."
-        await self.finish(query, ("✅ Tayyor: " if action == "ready" else "📷 Chala rasm: ") + who + "." + told)
-        return "Yopildi"
+        return "Yopildi", ("✅ Tayyor: " if action == "ready" else "📷 Chala rasm: ") + who + "." + told
+
+    # ---------- panel ----------
+    async def on_panel(self, update: Update, context):
+        """Havola faqat shaxsiy suhbatda va faqat operatorlar guruhi a'zosiga beriladi."""
+        if not self.panel:
+            return
+        message, user = update.effective_message, update.effective_user
+        if message.chat.type != "private":
+            await message.reply_text("Panel havolasi shaxsiy suhbatda beriladi:", reply_markup=Markup(
+                [[Button("Panelga kirish", url=f"https://t.me/{self.bot.username}?start=panel")]]))
+            return
+        parks = self.panel.owned_by(user.id)
+        if not parks:
+            try:
+                member = await self.is_member(self.park.group_id, user.id)
+                allowed = member.status in ("creator", "administrator", "member")
+            except TelegramError as error:
+                log.warning("%s: guruh a'zoligi tekshirilmadi: %s", self.park.slug, error)
+                allowed = False
+            if not allowed:
+                await message.reply_text("Panel faqat operatorlar guruhi a'zolari uchun. A'zo bo'lsangiz, "
+                                         "botni guruhda administrator qiling va qayta urining.")
+                return
+            parks = [self.park.slug]
+        link = self.panel.invite(parks, user.full_name)
+        await message.reply_text("Havola 10 daqiqa ishlaydi va bir marta ochiladi. Hech kimga bermang.",
+                                 reply_markup=Markup([[Button("Panelni ochish", url=link)]]))
+
+    async def is_member(self, group_id, user_id):
+        return await self.bot.get_chat_member(group_id, user_id)
+
+    async def download(self, file_id):
+        return bytes(await (await self.bot.get_file(file_id)).download_as_bytearray())
+
+    async def close_card(self, card_id, line):
+        """Paneldan yopilganda guruhdagi tugmalarni olib, natijani guruhga yozadi."""
+        if card_id:
+            try:
+                await self.bot.edit_message_reply_markup(self.park.group_id, card_id)
+            except TelegramError as error:
+                log.info("karta o'zgarmadi: %s", error)
+        await self.to_group(line)
+
+    async def operator_reply(self, chat_id, text):
+        """Paneldan yozilgan javob: xuddi operator akkauntdan yozgandek, AI jim turadi."""
+        self.cancel(("talk", chat_id))
+        if not await self.say(chat_id, text, role="operator"):
+            return False
+        self.db.handled(self.park.slug, chat_id)
+        self.db.drop_suggestions(self.park.slug, chat_id)
+        self.db.pause(self.park.slug, chat_id, self.park.pause_hours)
+        return True
 
     # ---------- buyruqlar ----------
     async def on_id(self, update: Update, context):

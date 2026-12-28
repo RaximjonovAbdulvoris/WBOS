@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "parts.html" import park_filter %}
+{% block title %}Suhbatlar{% endblock %}
+{% block main %}
+<h1>Suhbatlar</h1>
+{{ park_filter(parks, only) }}
+<ul class="queue">
+{% for c in rows %}
+  <li><a href="/suhbatlar/{{ c.park }}/{{ c.chat_id }}">
+    <b>{{ c.name or "Ismsiz" }}</b>
+    <span class="who">{% if parks|length > 1 %}{{ names[c.park] }}{% endif %}</span>
+    <span class="text">{{ {"ai": "AI: ", "operator": "Operator: "}.get(c.role, "") }}{{ c.text|truncate(120) }}</span>
+    <time>{{ c.at|clock }}</time>
+  </a></li>
+{% else %}
+  <li class="empty">Hali hech kim yozmagan.</li>
+{% endfor %}
+</ul>
+{% endblock %}

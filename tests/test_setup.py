@@ -105,3 +105,12 @@ def test_change_key_keeps_everything_else(tmp_path, monkeypatch):
     park = load_park(Path("parks/park.toml"), env)
     assert env["EXPLABS_API_KEY"] == "yangi" and "ANTHROPIC_API_KEY" not in env
     assert (park.token, park.account_id, park.group_id, park.mode) == ("1:t", 77, -5, "taklif")
+
+
+def test_panel_settings_survive_reconfiguration(tmp_path):
+    from wbos import setup
+    old = tmp_path / ".env"
+    old.write_text("EXPLABS_API_KEY=eski\nBOT_TOKEN_PARK=eski\nWBOS_DB=x\nWBOS_PANEL_URL=https://p.uz\n")
+    text = setup.env_text("t", "k", old)
+    assert "WBOS_PANEL_URL=https://p.uz\n" in text and "eski" not in text
+    assert text.count("WBOS_DB=") == 1 and setup.env_text("t", "k", tmp_path / "yoq")

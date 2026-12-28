@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ chat.name or "Suhbat" }}{% endblock %}
+{% block main %}
+<div class="head">
+  <div><h1>{{ chat.name or "Ismsiz" }}</h1><p>{{ park.name }} · {% if paused %}AI jim turibdi, operator yozadi{% else %}AI ishlayapti{% endif %}</p></div>
+  <form method="post" action="/suhbatlar/{{ park.slug }}/{{ chat.chat_id }}/ai"><button>{% if paused %}AI davom etsin{% else %}AI'ni to'xtatish{% endif %}</button></form>
+</div>
+<ol class="chat">
+{% for m in messages %}
+  <li class="{{ m.role }}"><p>{{ m.text }}</p><small>{{ {"driver": "Haydovchi", "ai": "AI", "operator": "Operator"}[m.role] }}, {{ m.at|clock }}</small></li>
+{% else %}
+  <li class="empty">Akkauntda yozishma yo'q. Haydovchi faqat bot orqali ariza to'ldirgan.</li>
+{% endfor %}
+</ol>
+<form class="reply" method="post" action="/suhbatlar/{{ park.slug }}/{{ chat.chat_id }}">
+  <label for="matn">Javob taxopark akkauntidan boradi</label>
+  <textarea id="matn" name="matn" rows="3" maxlength="4000" required>{{ draft }}</textarea>
+  <button class="main">Yuborish</button>
+</form>
+{% endblock %}
